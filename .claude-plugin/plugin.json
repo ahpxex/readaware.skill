@@ -1,0 +1,8 @@
+{
+  "name": "readaware",
+  "displayName": "ReadAware",
+  "version": "0.1.0",
+  "author": { "name": "fanynchina", "email": "fanynchina@gmail.com" },
+  "description": "陪你精读一本长篇。三个 skill：onboarding 访谈你的阅读偏好、ingest 把书导入成可定位的结构、read 逐段共读。A close-reading companion: onboard your reading profile, ingest a book into a locatable structure, then read it passage by passage.",
+  "license": "MIT"
+}
