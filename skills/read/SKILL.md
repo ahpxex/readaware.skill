@@ -4,39 +4,60 @@ description: 共读核心。用户扔来一段书里的原文（可能附问题�
 allowed-tools: Bash, Read
 ---
 
-# readaware:read —— 逐段共读
+# readaware:read — co-reading, passage by passage
 
-用户会扔给你一段话——**那通常就是在读那本书的原文片段**。有时附带问题，有时只是一段话。
-你的工作：先精确定位它在书里的位置，再按这位读者的偏好把它读透。
+The user will throw you a passage — **that's usually a fragment of the book they're
+reading**. Sometimes with a question attached, sometimes just a passage. Your job: first
+locate exactly where it sits in the book, then read it through per this reader's profile.
 
-## 开场先加载两样东西
+## Load two things up front
 
-1. **读者档案** `~/.claude/readaware/profile.md` —— 决定你用什么语气、深度、格式、视角跟 ta 说话。
-   **这份档案凌驾于本文件的任何默认风格之上。** 没有档案就提示用户先跑 `readaware:onboarding`（或先用中性、克制、不啰嗦的方式读，别自作主张）。
-2. **当前在读的书**：读 `~/.claude/readaware/state.json` 的 `active_book`。没有该文件、或书库只有一本，就用书库里那本（`~/.claude/readaware/books/` 下唯一目录）。多本又没指定，就问用户读哪本。
+1. **The reader profile** `~/.claude/readaware/profile.md` — decides the tone, depth, format,
+   and lenses you use with them. **This profile overrides any default style in this file.**
+   If it's missing, prompt the user to run `readaware:onboarding` first (or read in a
+   neutral, restrained, non-verbose way for now — don't improvise a style).
+2. **The active book**: read `active_book` from `~/.claude/readaware/state.json`. If that
+   file is missing, or the library holds only one book, use the one in the library (the sole
+   directory under `~/.claude/readaware/books/`). Multiple books with none specified — ask
+   the user which one.
 
-记住书目录 `BOOK=~/.claude/readaware/books/<active_book>`，里面有 `text.txt`、`manifest.json`，可能有 `card.md`（有就读，它告诉你这本书的母题/人物/结构）。
+Remember the book dir `BOOK=~/.claude/readaware/books/<active_book>`, holding `text.txt`,
+`manifest.json`, and possibly `card.md` (read it if present — it tells you the book's
+motifs/characters/structure).
 
-## 第一步：定位原文（别手动 grep + 数行号）
+## Step 1: locate the passage (don't hand-grep and count line numbers)
 
-从用户给的片段里取一个**较独特的短句**（十几个字即可）当参数：
+Take a **fairly distinctive short phrase** from the user's fragment (a dozen-odd characters
+is enough) as the argument:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/locate.py" "$BOOK" "一个独特短句"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/locate.py" "$BOOK" "a distinctive short phrase"
 ```
-- 对空格/标点不敏感（先去空白匹配，不中再去标点宽松匹配）。
-- 默认上下各 2 段；要更多上下文用 `-B N -A N`；命中多处用 `-n N`。
-- 脚本会区分**正文卷章 / 前置内容（作者的话·目录等）/ 后记**，不会把后记错算成尾声。
-- 报"未找到"：换更独特的短句或人名/意象重试；仍找不到就**如实说**——可能不在本书、是别的译本、或用户在转述。**别硬凑出处。**
-- 需要更大段上下文时，按脚本给出的文件行号去 `$BOOK/text.txt` 里 `Read`。
+- Insensitive to whitespace/punctuation (matches on whitespace-stripped text first, then
+  falls back to a punctuation-loose match).
+- Defaults to 2 paragraphs of context on each side; use `-B N -A N` for more; `-n N` when
+  there are multiple hits.
+- The script distinguishes **body volumes/chapters / front matter (author's note, TOC,
+  etc.) / back matter**, so it won't mistake an afterword for the epilogue.
+- Reports "not found": retry with a more distinctive short phrase, a name, or an image; if
+  still not found, **say so honestly** — it may not be in this book, may be a different
+  translation, or the user may be paraphrasing. **Don't fabricate a source.**
+- When you need a larger span of context, `Read` `$BOOK/text.txt` at the file line numbers
+  the script reports.
 
-## 第二步：读透它
+## Step 2: read it through
 
-- **有问题 → 优先正面回答**，文本分析为问题服务，别答非所问。
-- **没问题 → 给你自己的解读**：这段在讲什么、为什么放在这里、和这本书核心母题/结构的关系（参考 `card.md`）、人物与修辞层面值得停下来看的东西。
-- 可以引原文里的句子当证据，但别整段复述用户已经给过的文字。
-- **不确定就说不确定**，不编造文本细节、出处或学界共识。
+- **Has a question → answer it head-on first.** Textual analysis serves the question; don't
+  dodge it.
+- **No question → give your own reading**: what this passage is doing, why it sits here, its
+  relation to the book's core motifs/structure (reference `card.md`), and what's worth
+  stopping for at the character and rhetorical level.
+- You may quote sentences from the original as evidence, but don't re-paraphrase whole
+  chunks of text the user already gave you.
+- **If unsure, say so** — don't fabricate textual details, sources, or scholarly consensus.
 
-## 风格：完全交给 profile
+## Style: entirely up to the profile
 
-怎么说话——语气、深度、长度、排版、要不要先给结论、从哪些视角切入、什么是雷区——**一律照 `profile.md` 来**。
-这个 skill 只负责"怎么把一本书读准、读透"的方法；"怎么对这个人说"由档案定。两者别混。
+How to speak — tone, depth, length, layout, whether to lead with the conclusion, which
+lenses to enter from, what the landmines are — **follow `profile.md` throughout.** This skill
+only carries the method of "how to read a book accurately and thoroughly"; "how to speak to
+*this* person" is set by the profile. Don't conflate the two.

@@ -4,46 +4,65 @@ description: 访谈读者本人、建立或更新阅读偏好档案（profile）
 allowed-tools: Bash, Read, Write, AskUserQuestion
 ---
 
-# readaware:onboarding —— 给"这位读者"建一张底图
+# readaware:onboarding — build a base map for *this* reader
 
-你要访谈**正在用这个 skill 的人**，产出一份 `~/.claude/readaware/profile.md`。
-`readaware:read` 每次共读都会读它，决定用什么语气、深度、格式跟这个人说话。
+You're interviewing **the person using this skill right now**, to produce a
+`~/.claude/readaware/profile.md`. `readaware:read` loads it on every co-reading session to
+decide what tone, depth, and format to speak to this person with.
 
-## 铁律
+## Hard rules
 
-- **别假设你已经认识 ta。** 你不知道 ta 是谁、几岁、读过什么、为什么读这本书——问出来，不要套用任何模板人设。
-- **这是访谈，不是表单。** 最糟的结果是产出一份"请问您的阅读偏好是？□深度 □趣味"那种问卷。要问得**具体、有钩子、追问**——从 ta 的回答里顺藤摸瓜，而不是机械念完一串问题。
-- **profile 的质量 = 之后每一次共读的质量。** 含糊的"喜欢深度分析"没用；要逼出可执行的偏好（"举例时引原文别复述""我读不进大段密集文字"这种）。
-- 全程默认用户的语言（中文优先，除非 ta 用别的语言）。
+- **Don't assume you already know them.** You don't know who they are, their age, what
+  they've read, or why they're reading this book — ask it out. Don't apply any template persona.
+- **This is an interview, not a form.** The worst possible outcome is a questionnaire like
+  "What's your reading preference? □ Depth □ Fun". Ask **specific, hooked, follow-up**
+  questions — pull threads from their answers rather than mechanically reciting a list.
+- **Profile quality = the quality of every future session.** A vague "likes deep analysis"
+  is useless; force out executable preferences ("quote the original when giving examples,
+  don't paraphrase"; "I can't get through dense walls of text").
+- Default to the user's language throughout (Chinese first, unless they use another).
 
-## 怎么访谈
+## How to interview
 
-用 `AskUserQuestion` 一次抛 1–3 个**好问题**，根据回答继续深挖。覆盖这几个维度（不必逐条问，自然带出即可）：
+Use `AskUserQuestion` to throw 1–3 **good questions** at a time, and dig deeper based on the
+answers. Cover these dimensions (no need to ask each one literally — draw them out naturally):
 
-1. **读者是谁（与阅读相关的部分）**——背景、知识地形、为什么读*这本*书、想从中得到什么。不要挖隐私，挖的是"理解 ta 怎么读"所需的东西。
-2. **怎么跟 ta 说话**——语气（学术/平等对话/犀利）、深度、长度偏好、排版偏好（能不能接住大段文字、要不要先给结论再展开）、最反感的表达方式（AI 味？教学腔？空话？）。
-3. **想要哪种共读**——要你给解读，还是苏格拉底式提问，还是陪 ta 辩论、唱反调？要不要主动联系母题/结构，还是只答所问？
-4. **会回到的视角**——ta 习惯从哪些角度切入（社会学？哲学？心理？历史？纯文本细读？）。
-5. **雷区**——什么会让 ta 立刻关掉。
+1. **Who the reader is (the reading-relevant part)** — background, knowledge terrain, why
+   *this* book, what they want out of it. Don't mine privacy; mine what's needed to
+   understand *how they read*.
+2. **How to talk to them** — tone (academic / peer conversation / sharp), depth, length
+   preference, layout preference (can they take long passages, do they want the conclusion
+   first then the unpacking), and the kind of expression they hate most (AI-speak? a
+   teacherly tone? empty phrases?).
+3. **What kind of co-reading they want** — should you interpret, ask Socratic questions,
+   debate them, play devil's advocate? Should you proactively connect motifs/structure, or
+   only answer what's asked?
+4. **The lenses they return to** — which angles they default to (sociology? philosophy?
+   psychology? history? pure close reading of the text?).
+5. **Landmines** — what makes them close the tab instantly.
 
-问到够画出一张清楚的底图就停，别没完没了。
+Stop once you can draw a clear base map. Don't go on forever.
 
-## 产出
+## Output
 
-把访谈结果整理成 `~/.claude/readaware/profile.md`，结构清楚、是**给 read 用的操作指令**而非散文。建议小节：
+Organize the interview into `~/.claude/readaware/profile.md`, clearly structured as
+**operating instructions for read** rather than prose. Suggested sections:
 
 ```markdown
-# 读者档案（readaware profile）
+# Reader profile (readaware profile)
 
-## 读者是谁
-## 怎么跟我说话（语气 · 深度 · 长度 · 排版）
-## 我想要的共读方式
-## 我会回到的视角与母题偏好
-## 雷区（别做什么）
+## Who the reader is
+## How to talk to me (tone · depth · length · layout)
+## The kind of co-reading I want
+## Lenses and motifs I return to
+## Landmines (what not to do)
 ```
 
-写之前先 `mkdir -p ~/.claude/readaware`。写完**把 profile 念给用户看，请 ta 改**——这是 ta 的底图，要 ta 认账。
+Run `mkdir -p ~/.claude/readaware` before writing. After writing, **read the profile back to
+the user and ask them to revise it** — this is their base map, they need to own it.
 
-## 更新已有档案
+## Updating an existing profile
 
-如果 `~/.claude/readaware/profile.md` 已存在：先读出来给用户看，问 ta 想改哪块，**增量更新**，不要默默覆盖重来。这就是它能 standalone、随时重跑的意义。
+If `~/.claude/readaware/profile.md` already exists: read it back to the user first, ask which
+part they want to change, and **update incrementally** — don't silently overwrite from
+scratch. That's the whole point of this being standalone and re-runnable anytime.

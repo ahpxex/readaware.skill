@@ -4,62 +4,75 @@ description: 把一本书导入 readaware 书库——提取正文、解析卷/�
 allowed-tools: Bash, Read, Write, AskUserQuestion
 ---
 
-# readaware:ingest —— 把一本书变成"可定位的结构"
+# readaware:ingest — turn a book into a "locatable structure"
 
-目标：把用户的一本书放进书库 `~/.claude/readaware/books/<slug>/`，里面有
-`text.txt`（清洗后的正文）和 `manifest.json`（卷/章在第几段、前置/后记边界）。
-之后 `readaware:read` 靠这份 manifest 精确定位用户扔来的原文。
+Goal: put the user's book into the library `~/.claude/readaware/books/<slug>/`, holding
+`text.txt` (cleaned body text) and `manifest.json` (which paragraph each volume/chapter
+starts at, and the front-matter/back-matter boundaries). Afterwards `readaware:read` uses
+this manifest to precisely locate the passages the user throws at it.
 
-脚本在 `${CLAUDE_PLUGIN_ROOT}/scripts/`：`build_manifest.py` 负责解析结构。
+The scripts live in `${CLAUDE_PLUGIN_ROOT}/scripts/`: `build_manifest.py` does the structure parsing.
 
-## 步骤
+## Steps
 
-### 1. 拿到正文 txt
-- 用户给 `.txt` 最省事，直接用。
-- 给的是 `.epub`：用 `pandoc input.epub -t plain -o text.txt`，没有 pandoc 就试 `ebook-convert`（Calibre）。两者都没有，就告诉用户先转成 txt 再来，别硬来。
-- 目标格式：**一段一行、段间无空行**（epub 提取通常天然如此）。`build_manifest.py` 按"非空行=一段"切。
+### 1. Get the body text as a txt
+- A `.txt` from the user is easiest — use it directly.
+- For an `.epub`: use `pandoc input.epub -t plain -o text.txt`; if there's no pandoc, try
+  `ebook-convert` (Calibre). If neither exists, tell the user to convert to txt first —
+  don't force it.
+- Target format: **one paragraph per line, no blank lines between paragraphs** (epub
+  extraction is usually like this naturally). `build_manifest.py` splits on "non-empty
+  line = one paragraph".
 
-### 2. 定 slug、建目录、放正文
-- 给书起个短 slug（英文小写，如 `karamazov`、`brothers-k`）。
-- `mkdir -p ~/.claude/readaware/books/<slug>` ，把正文复制进去命名 `text.txt`。
+### 2. Pick a slug, make the dir, drop in the text
+- Give the book a short slug (lowercase English, e.g. `karamazov`, `brothers-k`).
+- `mkdir -p ~/.claude/readaware/books/<slug>`, copy the body text in, and name it `text.txt`.
 
-### 3. 先自检结构，再写 manifest（关键，别跳）
-先 `--toc` 看解析对不对，**把结果给用户核对**：
+### 3. Self-check the structure before writing the manifest (key — don't skip)
+First run `--toc` to see whether parsing is right, and **hand the result to the user to verify**:
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_manifest.py" \
     ~/.claude/readaware/books/<slug>/text.txt \
-    --title "书名" --translator "译者" --toc
+    --title "Title" --translator "Translator" --toc
 ```
-看两件事：**卷数/章数对不对**；脚本若提示"目录章数 ≠ 正文匹配数"说明有章标题没对上，定位会漂。
+Check two things: **whether the volume/chapter counts are right**; and if the script warns
+"TOC chapter count ≠ body match count", some chapter headings didn't line up and locating
+will drift.
 
-### 4. 版式不对就调参数，不要改脚本
-`build_manifest.py` 的解析启发式默认适配中文版式（`第X卷`、中文数字章标题、`尾声`、`作者的话/译后记` 等）。换了版式/译本对不齐时，调命令行参数重试：
-- `--vol-re`（卷标题正则，group1=卷号、group2=卷名）
-- `--chap-re`（章标题正则）
-- `--epilogue`（无编号收尾卷名）
-- `--front`（前置分节标题列表）、`--back`（后记类标题列表）
+### 4. If the layout is off, tune parameters — don't edit the script
+`build_manifest.py`'s parsing heuristics default to a Chinese layout (`第X卷`,
+Chinese-numeral chapter titles, `尾声`, `作者的话/译后记`, etc.). When a different
+layout/translation doesn't line up, adjust the command-line parameters and retry:
+- `--vol-re` (volume-title regex; group1 = volume number, group2 = volume name)
+- `--chap-re` (chapter-title regex)
+- `--epilogue` (name of an unnumbered closing volume)
+- `--front` (list of front-matter section titles), `--back` (list of back-matter titles)
 
-差异沉在参数/数据里，`locate.py` 永远不动。调到 `--toc` 看着对了，再进下一步。
+The differences live in parameters/data; `locate.py` never moves. Once `--toc` looks right,
+go to the next step.
 
-### 5. 写 manifest
+### 5. Write the manifest
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_manifest.py" \
     ~/.claude/readaware/books/<slug>/text.txt \
     -o ~/.claude/readaware/books/<slug>/manifest.json \
-    --title "书名" --translator "译者"   # 第 4 步调过的参数一并带上
+    --title "Title" --translator "Translator"   # carry over any parameters you tuned in step 4
 ```
 
-### 6.（可选但推荐）写一张 book card，让 read 更"懂这本书"
-在书目录下写 `card.md`：这本书的核心母题、主要人物、值得停下来看的结构。
-read 会在分析时参考它，让解读贴着这本书而不是泛泛而谈。基于你对该书的了解写，
-**注明不确定的地方**，别编。
+### 6. (Optional but recommended) Write a book card so read "knows" the book better
+In the book dir, write `card.md`: this book's core motifs, main characters, and structures
+worth stopping for. `read` references it during analysis so the interpretation hugs *this*
+book instead of being generic. Write it from what you know about the book, **flag anything
+uncertain**, and don't make things up.
 
-### 7. 设为当前在读的书
-把它写进 `~/.claude/readaware/state.json`：
+### 7. Set it as the active book
+Write it into `~/.claude/readaware/state.json`:
 ```json
 {"active_book": "<slug>"}
 ```
-（文件不存在就创建。read 默认读 active_book；书库只有一本时可省。）
+(Create the file if it doesn't exist. `read` defaults to `active_book`; it can be omitted
+when the library has only one book.)
 
-## 完成后
-告诉用户：导入了哪本书、解析出多少卷多少章、放在哪、是否写了 card。可以开始 `readaware:read` 了。
+## When done
+Tell the user: which book was ingested, how many volumes and chapters were parsed, where it
+lives, and whether a card was written. They can start `readaware:read`.

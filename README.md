@@ -1,49 +1,102 @@
 # ReadAware
 
-陪你精读一本长篇的 Claude Code 插件。不是给你"读后感"，是当你的共读对话者：
-你扔一段原文，它精确定位到卷/章，然后按**你自己的**阅读偏好把它读透。
+A Claude Code plugin that reads a long book *with* you. It doesn't hand you a book
+report — it's your co-reader: you throw it a passage, it pinpoints the volume/chapter
+that passage belongs to, then reads it closely **the way you, specifically, want to be read to**.
 
-## 三个 skill
+The premise: close reading is personal. The same paragraph of *The Brothers Karamazov*
+should be unpacked one way for a philosophy student and another for someone reading it
+for the first time at midnight. ReadAware separates **who you are**, **what the book is**,
+and **how to read** into three independent skills that talk to each other through files
+on disk — so each can be triggered and re-run on its own.
 
-| Skill | 干什么 | 何时用 |
+## The three skills
+
+| Skill | What it does | When to use it |
 |---|---|---|
-| `readaware:onboarding` | 访谈你本人，建立/更新阅读偏好档案 | 第一次用、或想改"该怎么跟我说话" |
-| `readaware:ingest` | 把一本书导入成可定位的结构 | 加一本新书 |
-| `readaware:read` | 逐段共读：定位原文 → 按你的偏好分析 | 每次贴出原文、想精读某段 |
+| `readaware:onboarding` | Interviews *you* and builds/updates your reading-preference profile | First run, or when you want to change "how it should talk to me" |
+| `readaware:ingest` | Imports a book into a locatable structure | Adding a new book |
+| `readaware:read` | The co-reading loop: locate the passage → analyze it per your profile | Every time you paste a passage and want to read it closely |
 
-设计上的分工：**onboarding 管"你是谁"，ingest 管"这本书"，read 管"怎么读"**。三者通过磁盘上的文件通信，各自独立、可单独触发。
+The division of labor: **onboarding owns "who you are", ingest owns "this book", read owns
+"how to read".** Style lives entirely in your profile; `read` only carries the method of
+reading a book accurately and thoroughly — it never bakes in a voice.
 
-## 数据放哪（全局，跨项目复用）
+## Where data lives (global, reused across projects)
 
 ```
 ~/.claude/readaware/
-├── profile.md              # onboarding 产出：读者偏好档案
-├── state.json              # 当前在读的书 {"active_book": "<slug>"}
+├── profile.md              # onboarding output: the reader's preference profile
+├── state.json              # which book is active: {"active_book": "<slug>"}
 └── books/
     └── <slug>/
-        ├── text.txt        # ingest 产出：清洗后的正文
-        ├── manifest.json   # ingest 产出：卷/章结构、前置/后记边界
-        └── card.md         # 可选：这本书的母题/人物/结构，供 read 参考
+        ├── text.txt        # ingest output: cleaned body text
+        ├── manifest.json   # ingest output: volume/chapter structure, front/back-matter bounds
+        └── card.md         # optional: this book's motifs/characters/structure, for read to reference
 ```
 
-正文与结构是**输入**，放全局书库，read 在任何目录都能用。你写的笔记/文章是你自己的产出，留在你工作的地方，本插件不碰。
+Body text and structure are **inputs** — they sit in the global library, so `read` works
+from any directory. The notes and writing *you* produce are your own output and stay
+wherever you work; this plugin doesn't touch them.
 
-## 脚本
+## Scripts
 
 ```
 scripts/
-├── common.py          # 共享：段落加载 + 文本归一化
-├── build_manifest.py  # ingest 用：解析卷/章结构 → manifest.json（版式启发式沉在这里）
-└── locate.py          # read 用：读 manifest，定位原文片段 → 卷/章 + 上下文
+├── common.py          # shared: paragraph loading + text normalization
+├── build_manifest.py  # used by ingest: parse volume/chapter structure → manifest.json (layout heuristics live here)
+└── locate.py          # used by read: read the manifest, locate a passage → volume/chapter + context
 ```
 
-关键设计：**"这本书长什么样"的知识全在 ingest（build_manifest 的参数）里，locate.py 永远通用。** 换译本/版式只调 ingest 参数，不改定位器。
+The key design rule: **all knowledge of "what this book looks like" lives in ingest
+(the `build_manifest.py` parameters); `locate.py` stays universal, forever.** Switching
+translation or layout means tuning ingest parameters — never editing the locator.
 
-## 本地测试
+`build_manifest.py` defaults to a Chinese layout (`第X卷`, Chinese-numeral chapter titles,
+`尾声`, `作者的话/译后记`). Override with `--vol-re / --chap-re / --epilogue / --front / --back`
+for other layouts; `readaware:ingest` walks you through it.
+
+## Install / local testing
 
 ```bash
 claude --plugin-dir /path/to/readaware
-# 然后 /readaware:onboarding → /readaware:ingest → /readaware:read
+# then: /readaware:onboarding → /readaware:ingest → /readaware:read
 ```
 
-`build_manifest.py` 的默认启发式适配中文版式（`第X卷`、中文数字章标题、`尾声`、`作者的话/译后记`）。换版式时用 `--vol-re / --chap-re / --epilogue / --front / --back` 覆盖，详见 `readaware:ingest`。
+A typical first run:
+
+1. `/readaware:onboarding` — answer a short interview; it writes `profile.md`.
+2. `/readaware:ingest` — point it at a `.txt` (or `.epub`); it builds `text.txt` + `manifest.json`,
+   and you eyeball the parsed table of contents with `--toc` before committing.
+3. `/readaware:read` — paste any passage from the book; it locates the volume/chapter and
+   reads it closely in your voice.
+
+## Roadmap
+
+**Shipped — v0.1.0**
+- Three skills: `onboarding`, `ingest`, `read`
+- `build_manifest.py` with Chinese-layout heuristics; generic, whitespace/punctuation-insensitive `locate.py`
+- Global, cross-project library under `~/.claude/readaware/`
+
+**Near-term**
+- Built-in layout presets for Western editions (`Part`/`Book`/`Chapter`, Roman & Arabic
+  numbering) so non-Chinese books ingest without hand-tuning regexes
+- An `ingest` helper that scaffolds `card.md` (motifs / characters / structure) instead of
+  writing it by hand
+- `read`: list and switch the active book when the library holds several
+- Fuzzy locate fallback (ratio-based) for paraphrased or OCR-noisy passages, plus
+  cross-paragraph matches
+
+**Later / ideas**
+- Per-book reading log — where you are, what you've already discussed — so `read` can pick
+  up the thread instead of starting cold
+- Dependency-free EPUB extraction (no pandoc/Calibre needed)
+- Profile presets / quick-start, so a fast first read can skip the full onboarding interview
+- Optional spoiler-guard: don't reference events past the reader's current position
+
+Roadmap items beyond v0.1.0 are aspirational, not commitments — order will follow what
+turns out to actually hurt in real reading.
+
+## License
+
+MIT © fanynchina
