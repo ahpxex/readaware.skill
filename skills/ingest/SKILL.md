@@ -24,7 +24,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/extract_text.py" input.epub \
     -o ~/.claude/readaware/books/<slug>/text.txt
 ```
 - For `.epub` it walks the spine in reading order, strips tags/scripts, decodes entities, and
-  collapses each block into one line.
+  collapses each block into one line. It **also writes a `text.struct.json` sidecar** from the
+  epub's own NCX/nav table of contents — `build_manifest.py` uses that authoritative structure
+  instead of guessing chapter boundaries from text patterns.
 - Target format: **one paragraph per line** (blank lines are dropped anyway; `build_manifest.py`
   treats every non-empty line as one paragraph).
 - If extraction comes back empty (DRM, scanned-image, or a weird container), say so and ask the
@@ -41,12 +43,17 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_manifest.py" \
     ~/.claude/readaware/books/<slug>/text.txt \
     --title "Title" --translator "Translator" --toc
 ```
-The parser **auto-detects layout** — Chinese (`第X卷`/`第X章`/bare `一 标题`) and Western
+The parser reports a **parse mode**:
+- `epub-struct` — used the epub's own NCX/nav TOC (via the `text.struct.json` sidecar). Most
+  reliable; this is what you get for a normal epub.
+- `toc` — a `.txt` with an in-text table of contents; parsed it and matched chapters in the body.
+- `scan` — a `.txt` with no TOC; scanned the body directly for headings.
+
+It **auto-detects layout** either way — Chinese (`第X卷`/`第X章`/bare `一 标题`) and Western
 (`Part/Book` + `Chapter`, Arabic/Roman numbering) — and the volume/part layer is **optional**
-(flat chapter-only books work too). The `--toc` output reports the parse mode (`toc` = used a
-table of contents; `scan` = scanned the body directly when there's no TOC).
-Check two things: **whether the part/chapter counts look right**; and if it warns "TOC chapter
-count ≠ body match count", some chapter headings didn't line up and locating will drift.
+(flat chapter-only books work too).
+Check two things: **whether the part/chapter counts look right**; and (in `toc` mode) if it warns
+"TOC chapter count ≠ body match count", some chapter headings didn't line up and locating will drift.
 
 ### 4. If the layout is off, tune parameters — don't edit the script
 Most books need no tuning. When an unusual layout doesn't line up, adjust the command-line

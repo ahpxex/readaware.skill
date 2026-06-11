@@ -44,21 +44,27 @@ wherever you work; this plugin doesn't touch them.
 ```
 scripts/
 ├── common.py          # shared: paragraph loading + text normalization
-├── extract_text.py    # used by ingest: .epub/.html/.txt → one-paragraph-per-line body (pure stdlib, no pandoc)
-├── build_manifest.py  # used by ingest: detect part/chapter structure → manifest.json (layout knowledge lives here)
+├── extract_text.py    # used by ingest: .epub/.html/.txt → one-paragraph-per-line body + epub TOC sidecar (pure stdlib, no pandoc)
+├── build_manifest.py  # used by ingest: build part/chapter structure → manifest.json
 └── locate.py          # used by read: read the manifest, locate a passage → part/chapter + context
 ```
 
-The key design rule: **all knowledge of "what this book looks like" lives in ingest
-(`build_manifest.py`); `locate.py` stays universal, forever.** Switching translation or
-layout means re-running ingest — never editing the locator.
+The key design rule: **all knowledge of "what this book looks like" lives in ingest;
+`locate.py` stays universal, forever.** Switching translation or layout means re-running
+ingest — never editing the locator.
 
-`build_manifest.py` **auto-detects layout** across Chinese (`第X卷`/`第X章`/bare `一 标题`)
-and Western (`Part`/`Book` + `Chapter`, Arabic/Roman numbering) editions, and the volume/part
-layer is **optional** — flat chapter-only books work too. It uses a book's table of contents
-when present and scans the body directly when there isn't one. Unusual layouts can still be
-nudged with `--part-re / --chap-re / --epilogue / --front / --back`; `readaware:ingest` walks
-you through it.
+Structure is resolved in order of reliability:
+- **For `.epub`**, `extract_text.py` reads the book's own NCX/nav table of contents and writes a
+  `text.struct.json` sidecar; `build_manifest.py` uses that authoritative part/chapter list
+  (`epub-struct` mode) — no pattern-guessing, so author initials like "V." aren't mistaken for a
+  chapter and chapter numbers that live in markup aren't missed.
+- **For a `.txt`**, it falls back to **layout auto-detection** across Chinese (`第X卷`/`第X章`/bare
+  `一 标题`) and Western (`Part`/`Book` + `Chapter`, Arabic/Roman numbering) editions — using an
+  in-text table of contents when present (`toc`), or scanning the body directly when not (`scan`).
+
+The volume/part layer is **optional** either way — flat chapter-only books work too. Unusual
+`.txt` layouts can still be nudged with `--part-re / --chap-re / --epilogue / --front / --back`;
+`readaware:ingest` walks you through it.
 
 ## Install / local testing
 
@@ -79,10 +85,12 @@ A typical first run:
 
 **Shipped — v0.1.0**
 - Three skills: `onboarding`, `ingest`, `read`
-- Layout-agnostic structure parser: auto-detects Chinese & Western editions, volume-structured
-  or flat chapter-only, TOC-driven or body-scanned
-- Dependency-free `.epub`/`.html`/`.txt` extraction (no pandoc/Calibre)
+- Dependency-free `.epub`/`.html`/`.txt` extraction (no pandoc/Calibre); for epub it reads the
+  book's own NCX/nav TOC for authoritative chapter/part structure
+- Layout-agnostic `.txt` fallback: auto-detects Chinese & Western editions, volume-structured or
+  flat chapter-only, in-text-TOC-driven or body-scanned
 - `locate.py`: whitespace/punctuation-insensitive, cross-paragraph fallback, body-first ranking
+- Verified end-to-end on real epubs (CN novel & biography, EN self-help & 95-chapter biography)
 - Global, cross-project library under `~/.claude/readaware/`
 
 **Near-term**

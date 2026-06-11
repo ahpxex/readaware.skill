@@ -24,6 +24,7 @@ manifest，不再重新解析。
 """
 import argparse
 import json
+import os
 import re
 import sys
 
@@ -306,11 +307,91 @@ def scan_body(paras, body_start, body_end, layout):
     return markers
 
 
+# ============ 用 epub 自带结构（extract_text.py 产出的边车）解析 ============
+EXTRA_BODY_RE = re.compile(
+    r"^\s*(Prologue|Epilogue|Interlude|Preamble|Prelude|序幕|楔子|尾声|终章|终曲|序章)\b", re.I)
+
+
+def load_struct(textfile):
+    """找 <textfile 去扩展名>.struct.json（extract_text.py 对 epub 产出的目录结构）。"""
+    path = os.path.splitext(textfile)[0] + ".struct.json"
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (ValueError, OSError):
+            return None
+    return None
+
+
+def build_from_struct(paras, struct, args, layout):
+    """有 epub 目录结构时直接用它——比正则猜版式可靠。信息不足则返回 None 退回正则。"""
+    H = sorted((h for h in struct.get("headings", []) if 0 <= h["para_idx"] < len(paras)),
+               key=lambda h: h["para_idx"])
+    if len(H) < 2:
+        return None
+
+    def is_body_title(t):
+        return layout.parse_heading(t) is not None or bool(EXTRA_BODY_RE.match(t))
+
+    flags = [is_body_title(h["title"]) for h in H]
+    if not any(flags):
+        return None  # 目录条目都不像正文卷章（标题没编号）→ 退回正则
+    first = flags.index(True)
+    last = len(flags) - 1 - flags[::-1].index(True)
+    front, body, back = H[:first], H[first:last + 1], H[last + 1:]
+
+    body_depths = sorted({h["depth"] for h in body})
+    part_depth = body_depths[0] if len(body_depths) >= 2 else None
+
+    markers = []
+    cur_part_label, cur_part_num, chap_in_part, gidx = "", None, 0, 0
+    for h in body:
+        ph = layout.parse_heading(h["title"])
+        is_part = (part_depth is not None and h["depth"] == part_depth) or (ph and ph["level"] == "part")
+        if is_part:
+            cur_part_label = h["title"]
+            cur_part_num = ph["num"] if ph else None
+            chap_in_part = 0
+            continue
+        if markers and markers[-1]["para_idx"] == h["para_idx"]:
+            continue  # 同一段已有章 marker（多锚点/空分隔页），不重复
+        chap_in_part += 1
+        gidx += 1
+        markers.append({"para_idx": h["para_idx"], "lineno": paras[h["para_idx"]][0],
+                        "part": cur_part_num, "part_title": "", "part_label": cur_part_label,
+                        "chapter": chap_in_part, "chapter_title": h["title"], "global_chapter": gidx})
+    if not markers:
+        return None
+
+    body_start = markers[0]["para_idx"]
+    body_end = back[0]["para_idx"] if back else len(paras)
+    front_marks = [{"para_idx": h["para_idx"], "lineno": paras[h["para_idx"]][0], "label": h["title"]}
+                   for h in front]
+    n_parts = len({(m["part"], m["part_label"]) for m in markers})
+    return {
+        "title": args.title, "translator": args.translator, "source": args.source_name,
+        "para_count": len(paras), "body_start": body_start, "body_end": body_end,
+        "toc_start": front[-1]["para_idx"] + 1 if front else None,
+        "back_label": back[0]["title"] if back else None,
+        "front_marks": front_marks, "markers": markers,
+        "_stats": {"mode": "epub-struct", "parts": n_parts,
+                   "chapters_in_toc": len(markers), "chapters_matched": len(markers)},
+        "_parts": [],
+    }
+
+
 # ============ 组装 ============
 def build(paras, args):
     # --chap-re 给的额外规则按"带前缀"追加；裸数字规则保持默认，避免误伤正文。
     layout = Layout(args.part_re, DEFAULT_CHAP_PREFIX_RES + args.chap_re,
                     DEFAULT_CHAP_BARE_RES, args.epilogue)
+
+    struct = load_struct(args.textfile)  # epub 自带目录优先
+    if struct:
+        m = build_from_struct(paras, struct, args, layout)
+        if m:
+            return m
 
     body_start = find_body_start(paras, layout)
     if body_start is None:
@@ -404,9 +485,10 @@ def main():
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
     s = manifest["_stats"]
+    detail = {"toc": f"/{s['chapters_in_toc']}（匹配/目录）",
+              "epub-struct": "（来自 epub 目录）"}.get(s["mode"], "（扫正文）")
     print(f"已写入 {args.out}")
-    print(f"解析方式 {s['mode']}　卷/部 {s['parts']}　章 {s['chapters_matched']}"
-          + (f"/{s['chapters_in_toc']}（匹配/目录）" if s["mode"] == "toc" else "（扫正文）"))
+    print(f"解析方式 {s['mode']}　卷/部 {s['parts']}　章 {s['chapters_matched']}{detail}")
     if s["mode"] == "toc" and s["chapters_in_toc"] != s["chapters_matched"]:
         print("⚠️  章数对不齐，建议 --toc 核对后再用。")
 
