@@ -31,7 +31,7 @@ reading a book accurately and thoroughly — it never bakes in a voice.
 └── books/
     └── <slug>/
         ├── text.txt        # ingest output: cleaned body text
-        ├── manifest.json   # ingest output: volume/chapter structure, front/back-matter bounds
+        ├── manifest.json   # ingest output: part/chapter structure, front/back-matter bounds
         └── card.md         # optional: this book's motifs/characters/structure, for read to reference
 ```
 
@@ -44,17 +44,21 @@ wherever you work; this plugin doesn't touch them.
 ```
 scripts/
 ├── common.py          # shared: paragraph loading + text normalization
-├── build_manifest.py  # used by ingest: parse volume/chapter structure → manifest.json (layout heuristics live here)
-└── locate.py          # used by read: read the manifest, locate a passage → volume/chapter + context
+├── extract_text.py    # used by ingest: .epub/.html/.txt → one-paragraph-per-line body (pure stdlib, no pandoc)
+├── build_manifest.py  # used by ingest: detect part/chapter structure → manifest.json (layout knowledge lives here)
+└── locate.py          # used by read: read the manifest, locate a passage → part/chapter + context
 ```
 
 The key design rule: **all knowledge of "what this book looks like" lives in ingest
-(the `build_manifest.py` parameters); `locate.py` stays universal, forever.** Switching
-translation or layout means tuning ingest parameters — never editing the locator.
+(`build_manifest.py`); `locate.py` stays universal, forever.** Switching translation or
+layout means re-running ingest — never editing the locator.
 
-`build_manifest.py` defaults to a Chinese layout (`第X卷`, Chinese-numeral chapter titles,
-`尾声`, `作者的话/译后记`). Override with `--vol-re / --chap-re / --epilogue / --front / --back`
-for other layouts; `readaware:ingest` walks you through it.
+`build_manifest.py` **auto-detects layout** across Chinese (`第X卷`/`第X章`/bare `一 标题`)
+and Western (`Part`/`Book` + `Chapter`, Arabic/Roman numbering) editions, and the volume/part
+layer is **optional** — flat chapter-only books work too. It uses a book's table of contents
+when present and scans the body directly when there isn't one. Unusual layouts can still be
+nudged with `--part-re / --chap-re / --epilogue / --front / --back`; `readaware:ingest` walks
+you through it.
 
 ## Install / local testing
 
@@ -66,26 +70,26 @@ claude --plugin-dir /path/to/readaware
 A typical first run:
 
 1. `/readaware:onboarding` — answer a short interview; it writes `profile.md`.
-2. `/readaware:ingest` — point it at a `.txt` (or `.epub`); it builds `text.txt` + `manifest.json`,
+2. `/readaware:ingest` — point it at a `.txt`/`.epub`/`.html`; it builds `text.txt` + `manifest.json`,
    and you eyeball the parsed table of contents with `--toc` before committing.
-3. `/readaware:read` — paste any passage from the book; it locates the volume/chapter and
+3. `/readaware:read` — paste any passage from the book; it locates the part/chapter and
    reads it closely in your voice.
 
 ## Roadmap
 
 **Shipped — v0.1.0**
 - Three skills: `onboarding`, `ingest`, `read`
-- `build_manifest.py` with Chinese-layout heuristics; generic, whitespace/punctuation-insensitive `locate.py`
+- Layout-agnostic structure parser: auto-detects Chinese & Western editions, volume-structured
+  or flat chapter-only, TOC-driven or body-scanned
+- Dependency-free `.epub`/`.html`/`.txt` extraction (no pandoc/Calibre)
+- `locate.py`: whitespace/punctuation-insensitive, cross-paragraph fallback, body-first ranking
 - Global, cross-project library under `~/.claude/readaware/`
 
 **Near-term**
-- Built-in layout presets for Western editions (`Part`/`Book`/`Chapter`, Roman & Arabic
-  numbering) so non-Chinese books ingest without hand-tuning regexes
 - An `ingest` helper that scaffolds `card.md` (motifs / characters / structure) instead of
   writing it by hand
 - `read`: list and switch the active book when the library holds several
-- Fuzzy locate fallback (ratio-based) for paraphrased or OCR-noisy passages, plus
-  cross-paragraph matches
+- Fuzzy locate fallback (ratio-based) for paraphrased or OCR-noisy passages
 
 **Later / ideas**
 - Per-book reading log — where you are, what you've already discussed — so `read` can pick

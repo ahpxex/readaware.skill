@@ -11,18 +11,24 @@ Goal: put the user's book into the library `~/.claude/readaware/books/<slug>/`, 
 starts at, and the front-matter/back-matter boundaries). Afterwards `readaware:read` uses
 this manifest to precisely locate the passages the user throws at it.
 
-The scripts live in `${CLAUDE_PLUGIN_ROOT}/scripts/`: `build_manifest.py` does the structure parsing.
+The scripts live in `${CLAUDE_PLUGIN_ROOT}/scripts/`: `extract_text.py` turns `.epub`/`.html`/`.txt`
+into the body format, and `build_manifest.py` does the structure parsing.
 
 ## Steps
 
 ### 1. Get the body text as a txt
-- A `.txt` from the user is easiest — use it directly.
-- For an `.epub`: use `pandoc input.epub -t plain -o text.txt`; if there's no pandoc, try
-  `ebook-convert` (Calibre). If neither exists, tell the user to convert to txt first —
-  don't force it.
-- Target format: **one paragraph per line, no blank lines between paragraphs** (epub
-  extraction is usually like this naturally). `build_manifest.py` splits on "non-empty
-  line = one paragraph".
+Use the bundled extractor — it's pure-stdlib, no pandoc/Calibre needed, and handles `.epub`,
+`.html/.xhtml`, and `.txt`:
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/extract_text.py" input.epub \
+    -o ~/.claude/readaware/books/<slug>/text.txt
+```
+- For `.epub` it walks the spine in reading order, strips tags/scripts, decodes entities, and
+  collapses each block into one line.
+- Target format: **one paragraph per line** (blank lines are dropped anyway; `build_manifest.py`
+  treats every non-empty line as one paragraph).
+- If extraction comes back empty (DRM, scanned-image, or a weird container), say so and ask the
+  user for a `.txt`. `pandoc`/`ebook-convert` remain fine alternatives if the user prefers them.
 
 ### 2. Pick a slug, make the dir, drop in the text
 - Give the book a short slug (lowercase English, e.g. `karamazov`, `brothers-k`).
@@ -35,21 +41,23 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_manifest.py" \
     ~/.claude/readaware/books/<slug>/text.txt \
     --title "Title" --translator "Translator" --toc
 ```
-Check two things: **whether the volume/chapter counts are right**; and if the script warns
-"TOC chapter count ≠ body match count", some chapter headings didn't line up and locating
-will drift.
+The parser **auto-detects layout** — Chinese (`第X卷`/`第X章`/bare `一 标题`) and Western
+(`Part/Book` + `Chapter`, Arabic/Roman numbering) — and the volume/part layer is **optional**
+(flat chapter-only books work too). The `--toc` output reports the parse mode (`toc` = used a
+table of contents; `scan` = scanned the body directly when there's no TOC).
+Check two things: **whether the part/chapter counts look right**; and if it warns "TOC chapter
+count ≠ body match count", some chapter headings didn't line up and locating will drift.
 
 ### 4. If the layout is off, tune parameters — don't edit the script
-`build_manifest.py`'s parsing heuristics default to a Chinese layout (`第X卷`,
-Chinese-numeral chapter titles, `尾声`, `作者的话/译后记`, etc.). When a different
-layout/translation doesn't line up, adjust the command-line parameters and retry:
-- `--vol-re` (volume-title regex; group1 = volume number, group2 = volume name)
-- `--chap-re` (chapter-title regex)
-- `--epilogue` (name of an unnumbered closing volume)
-- `--front` (list of front-matter section titles), `--back` (list of back-matter titles)
+Most books need no tuning. When an unusual layout doesn't line up, adjust the command-line
+parameters and retry (`locate.py` never moves — the book-specific knowledge stays here):
+- `--part-re` (volume/part-title regex(es); group1 = number, group2 = title) — defaults cover
+  `第X卷/部/篇` and `Part/Book/Volume X`
+- `--chap-re` (extra prefixed chapter-title regex(es), appended to the built-in `第X章`/`Chapter X`)
+- `--epilogue` (names of unnumbered closing parts, e.g. `尾声`, `Epilogue`)
+- `--front` (front-matter section titles), `--back` (back-matter/afterword titles)
 
-The differences live in parameters/data; `locate.py` never moves. Once `--toc` looks right,
-go to the next step.
+Once `--toc` looks right, go to the next step.
 
 ### 5. Write the manifest
 ```bash
@@ -74,5 +82,5 @@ Write it into `~/.claude/readaware/state.json`:
 when the library has only one book.)
 
 ## When done
-Tell the user: which book was ingested, how many volumes and chapters were parsed, where it
-lives, and whether a card was written. They can start `readaware:read`.
+Tell the user: which book was ingested, how many parts/chapters were parsed (and the parse
+mode), where it lives, and whether a card was written. They can start `readaware:read`.

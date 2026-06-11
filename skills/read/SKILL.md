@@ -33,11 +33,13 @@ is enough) as the argument:
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/locate.py" "$BOOK" "a distinctive short phrase"
 ```
 - Insensitive to whitespace/punctuation (matches on whitespace-stripped text first, then
-  falls back to a punctuation-loose match).
+  falls back to a punctuation-loose match, then to a cross-paragraph match if the pasted text
+  straddles a paragraph break). A distinctive short phrase still works best.
 - Defaults to 2 paragraphs of context on each side; use `-B N -A N` for more; `-n N` when
-  there are multiple hits.
-- The script distinguishes **body volumes/chapters / front matter (author's note, TOC,
-  etc.) / back matter**, so it won't mistake an afterword for the epilogue.
+  there are multiple hits. Body hits are ranked ahead of front/back-matter hits.
+- The script distinguishes **body parts/chapters / front matter (author's note, TOC,
+  etc.) / back matter**, so it won't mistake an afterword for the epilogue. It reports the
+  part/chapter using the book's own headings, whatever the layout/language.
 - Reports "not found": retry with a more distinctive short phrase, a name, or an image; if
   still not found, **say so honestly** — it may not be in this book, may be a different
   translation, or the user may be paraphrasing. **Don't fabricate a source.**
