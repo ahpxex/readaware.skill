@@ -43,10 +43,11 @@ wherever you work; this plugin doesn't touch them.
 
 ```
 scripts/
-├── common.py          # shared: paragraph loading + text normalization
-├── extract_text.py    # used by ingest: .epub/.html/.txt → one-paragraph-per-line body + epub TOC sidecar (pure stdlib, no pandoc)
-├── build_manifest.py  # used by ingest: build part/chapter structure → manifest.json
-└── locate.py          # used by read: read the manifest, locate a passage → part/chapter + context
+├── common.py           # shared: paragraph loading + text normalization
+├── extract_text.py     # used by ingest: .epub/.html/.txt → one-paragraph-per-line body + epub TOC sidecar (pure stdlib, no pandoc)
+├── build_manifest.py   # used by ingest: build part/chapter structure → manifest.json
+├── verify_manifest.py  # used by ingest: objective pass/fail check that the parse matches the text
+└── locate.py           # used by read: read the manifest, locate a passage → part/chapter + context
 ```
 
 The key design rule: **all knowledge of "what this book looks like" lives in ingest;
@@ -65,6 +66,12 @@ Structure is resolved in order of reliability:
 The volume/part layer is **optional** either way — flat chapter-only books work too. Unusual
 `.txt` layouts can still be nudged with `--part-re / --chap-re / --epilogue / --front / --back`;
 `readaware:ingest` walks you through it.
+
+No parser fits every book, so ingest **verifies and self-repairs**: `verify_manifest.py` gives an
+objective pass/fail (catching things like citation initials mistaken for chapter numbers, or a
+whole book collapsed into "one chapter"), and on failure ingest escalates — tune parameters →
+hand-author a `text.struct.json` sidecar → fix `manifest.json` directly — always as **data in the
+book's own directory**, never by editing the shared scripts.
 
 ## Install / local testing
 
@@ -90,6 +97,8 @@ A typical first run:
 - Layout-agnostic `.txt` fallback: auto-detects Chinese & Western editions, volume-structured or
   flat chapter-only, in-text-TOC-driven or body-scanned
 - `locate.py`: whitespace/punctuation-insensitive, cross-paragraph fallback, body-first ranking
+- Ingest verifies the parse (`verify_manifest.py`) and self-repairs per-book without touching the
+  shared scripts (tune params → author a structure sidecar → fix the manifest)
 - Verified end-to-end on real epubs (CN novel & biography, EN self-help & 95-chapter biography)
 - Global, cross-project library under `~/.claude/readaware/`
 

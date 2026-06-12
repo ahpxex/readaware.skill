@@ -74,13 +74,60 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_manifest.py" \
     --title "Title" --translator "Translator"   # carry over any parameters you tuned in step 4
 ```
 
-### 6. (Optional but recommended) Write a book card so read "knows" the book better
+### 6. Verify the parse — and repair if it's wrong (never edit the shared scripts)
+Don't trust the parse by eye. Run the checker:
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/verify_manifest.py" ~/.claude/readaware/books/<slug>
+```
+Exit 0 = good (skim any ⚠️ WARN — usually fine). Exit 1 = FAIL: the structure is wrong
+(citation initials like "V." mistaken for chapter numbers, the whole book collapsed into
+"one chapter", counts that don't add up, markers out of order…). Fix it before continuing.
+
+**The repair principle:** the shared scripts (`build_manifest.py`, `locate.py`, `extract_text.py`)
+stay universal — **never edit them per book**. We can't make one parser fit every book; a book the
+defaults can't handle is fixed with **data in that book's own directory**, then re-verified.
+Escalate only as far as you need:
+
+1. **Tune parameters** (cheapest). Re-run step 5 with `--part-re/--chap-re/--front/--back`, then
+   re-verify. Good when the layout is regular but unusual (`卷一` not `第一卷`, `Book I` headings…).
+
+2. **Hand-author the structure sidecar** when parameters can't express the layout (chapter numbers
+   buried in markup, OCR noise, an epub with no usable TOC). You become the parser: read `text.txt`,
+   find where each chapter/part actually starts, and write `text.struct.json` beside it —
+   `build_manifest.py` uses it verbatim (mode `epub-struct`). Format (reading order; `depth` 1 = part,
+   2 = chapter; drop parts entirely for a flat book):
+   ```json
+   {"headings": [
+     {"para_idx": 12, "title": "Part One", "depth": 1},
+     {"para_idx": 13, "title": "Chapter 1: Adventurers", "depth": 2}
+   ]}
+   ```
+   `para_idx` is the 0-based index among **non-empty lines** of `text.txt`. To find indices, dump the
+   short (heading-ish) lines with their indices, then pick the real ones:
+   ```bash
+   python3 - ~/.claude/readaware/books/<slug>/text.txt <<'PY'
+   import sys
+   for i, line in enumerate(p for p in open(sys.argv[1]) if p.strip()):
+       if len(line.strip()) <= 40:
+           print(i, repr(line.strip()[:50]))
+   PY
+   ```
+   Then re-run step 5 (it picks up the sidecar) and re-verify.
+
+3. **Edit `manifest.json` directly** (last resort) for a handful of wrong markers — fix/add/remove
+   `markers[]` entries or `body_start`/`body_end`, keeping `para_idx` strictly increasing — re-verify.
+
+Loop until `verify_manifest.py` passes (or you've reasoned a lone WARN is genuinely fine). Whatever
+you wrote — tuned params noted in your summary, or the sidecar/manifest in the book dir — stays with
+the book, so re-ingest is reproducible.
+
+### 7. (Optional but recommended) Write a book card so read "knows" the book better
 In the book dir, write `card.md`: this book's core motifs, main characters, and structures
 worth stopping for. `read` references it during analysis so the interpretation hugs *this*
 book instead of being generic. Write it from what you know about the book, **flag anything
 uncertain**, and don't make things up.
 
-### 7. Set it as the active book
+### 8. Set it as the active book
 Write it into `~/.claude/readaware/state.json`:
 ```json
 {"active_book": "<slug>"}
@@ -90,4 +137,5 @@ when the library has only one book.)
 
 ## When done
 Tell the user: which book was ingested, how many parts/chapters were parsed (and the parse
-mode), where it lives, and whether a card was written. They can start `readaware:read`.
+mode), that it **passed `verify_manifest.py`** (and any repair you had to do), where it lives,
+and whether a card was written. They can start `readaware:read`.
