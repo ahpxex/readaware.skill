@@ -88,15 +88,18 @@ def main():
                 warns.append(f"第 {idxs[k]+1} 段起的一章跨 {sp} 段（章中位 {med:.0f} 段）——这段里可能漏了章标题。")
 
     # 6) 像正文/参考文献的"章标题"（假阳性，例如把"V. S. Nechaeva…"当章号）。
+    #    只在正则模式下查：epub-struct 的标题来自权威 NCX 目录，是书自己的标签，
+    #    再长再花哨（"Chapter Three: The Dropout: Turn On, Tune In…"）也是真的，不该误判。
     #    真标题可以带 ？！，但很短；正文/引文是又长、又多句末标点/逗号。
     def prose_like(t):
         return (len(t) > 100
                 or (len(t) > 30 and len(SENT.findall(t)) >= 2)
                 or (t.count("，") + t.count(",")) >= 6)
-    prosey = [m["chapter_title"] for m in markers if prose_like(m.get("chapter_title", ""))]
-    if prosey:
-        bucket = fails if len(prosey) > 0.1 * max(1, len(markers)) else warns
-        bucket.append(f"{len(prosey)} 个章标题不像标题、像正文/参考文献，例如 {prosey[0][:50]!r}")
+    if s.get("mode") != "epub-struct":
+        prosey = [m["chapter_title"] for m in markers if prose_like(m.get("chapter_title", ""))]
+        if prosey:
+            bucket = fails if len(prosey) > 0.1 * max(1, len(markers)) else warns
+            bucket.append(f"{len(prosey)} 个章标题不像标题、像正文/参考文献，例如 {prosey[0][:50]!r}")
 
     # 7) body 起点过晚（前面的章可能被当成前置内容吞掉）
     if isinstance(bs, int) and bs > 0.2 * n and bs > 50:
